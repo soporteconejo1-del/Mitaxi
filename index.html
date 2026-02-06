@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taxi Seguro - Pedido Directo</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background: #f0f2f5; }
+        .form-container { max-width: 450px; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); margin: auto; }
+        h2 { text-align: center; color: #333; margin-bottom: 25px; }
+        label { display: block; margin-top: 15px; font-weight: bold; color: #555; }
+        input { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; font-size: 16px; }
+        .result-box { background: #fff9c4; padding: 15px; border-radius: 8px; margin-top: 20px; border-left: 5px solid #fbc02d; }
+        .result-box p { margin: 5px 0; font-size: 15px; }
+        .btn-ws { background: #25D366; color: white; border: none; padding: 15px; width: 100%; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 25px; transition: 0.3s; }
+        .btn-ws:hover { background: #128C7E; transform: translateY(-2px); }
+        .footer-note { font-size: 12px; color: #888; text-align: center; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div class="form-container">
+    <h2>🚖 Solicitar Taxi</h2>
+    
+    <form name="pedido-taxi-whatsapp" method="POST" data-netlify="true" id="taxiForm">
+        
+        <label>📍 Punto de Recogida</label>
+        <input type="text" id="origen" name="origen" placeholder="¿Dónde te recogemos?" required>
+
+        <label>🏁 Punto de Destino</label>
+        <input type="text" id="destino" name="destino" placeholder="¿A dónde vas?" required>
+
+        <div id="calculoArea" class="result-box" style="display:none;">
+            <p>📏 Distancia aproximada: <strong><span id="distanciaTxt">0</span> km</strong></p>
+            <p>💰 Costo estimado: <strong>$<span id="costoTxt">0.00</span></strong></p>
+        </div>
+
+        <input type="hidden" name="km_calculados" id="km_totales">
+        <input type="hidden" name="tarifa_estimada" id="precio_final">
+        <input type="hidden" name="mapa_url" id="google_maps_link">
+
+        <button type="button" class="btn-ws" onclick="enviarWhatsApp()">
+            Confirmar y Enviar WhatsApp
+        </button>
+        <p class="footer-note">Se abrirá WhatsApp para finalizar tu pedido.</p>
+    </form>
+</div>
+
+<script>
+    // --- CONFIGURACIÓN PERSONALIZADA ---
+    const MI_NUMERO = "524463365102"; // Tu número configurado
+    const TARIFA_BASE = 30.00;        // Ejemplo: $30 por iniciar
+    const PRECIO_POR_KM = 15.00;      // Ejemplo: $15 por cada km
+
+    const origenInp = document.getElementById('origen');
+    const destinoInp = document.getElementById('destino');
+
+    // Función simple para calcular distancia (Haversine reducido para ejemplo)
+    // En una web real, esto se dispara al perder el foco de los inputs
+    function simularCalculo() {
+        if(origenInp.value.length > 3 && destinoInp.value.length > 3) {
+            document.getElementById('calculoArea').style.display = 'block';
+            
+            // Simulación de distancia lógica (puedes integrar API de OSRM aquí)
+            const kmSimulados = (Math.random() * (10 - 2) + 2).toFixed(1);
+            const costo = (TARIFA_BASE + (kmSimulados * PRECIO_POR_KM)).toFixed(2);
+            
+            const urlGoogle = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origenInp.value)}&destination=${encodeURIComponent(destinoInp.value)}&travelmode=driving`;
+
+            document.getElementById('distanciaTxt').innerText = kmSimulados;
+            document.getElementById('costoTxt').innerText = costo;
+            
+            // Guardar en campos ocultos para Netlify
+            document.getElementById('km_totales').value = kmSimulados;
+            document.getElementById('precio_final').value = costo;
+            document.getElementById('google_maps_link').value = urlGoogle;
+        }
+    }
+
+    origenInp.addEventListener('blur', simularCalculo);
+    destinoInp.addEventListener('blur', simularCalculo);
+
+    function enviarWhatsApp() {
+        const origen = origenInp.value;
+        const destino = destinoInp.value;
+        const km = document.getElementById('distanciaTxt').innerText;
+        const costo = document.getElementById('costoTxt').innerText;
+        const mapa = document.getElementById('google_maps_link').value;
+
+        if(!origen || !destino) {
+            alert("Por favor, ingresa origen y destino.");
+            return;
+        }
+
+        // Crear el mensaje con formato para WhatsApp
+        const texto = `*NUEVO PEDIDO DE TAXI*%0A` +
+                      `------------------------------%0A` +
+                      `📍 *Origen:* ${origen}%0A` +
+                      `🏁 *Destino:* ${destino}%0A` +
+                      `📏 *Distancia:* ${km} km%0A` +
+                      `💰 *Costo Est.:* $${costo}%0A` +
+                      `------------------------------%0A` +
+                      `🗺️ *Ruta en mapa:* ${mapa}`;
+
+        // 1. Enviamos el formulario a Netlify de fondo
+        const formData = new FormData(document.getElementById('taxiForm'));
+        fetch("/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams(formData).toString(),
+        }).catch(error => console.log('Error enviando a Netlify'));
+
+        // 2. Abrimos el WhatsApp del conductor
+        window.open(`https://wa.me/${MI_NUMERO}?text=${texto}`, '_blank');
+    }
+</script>
+
+</body>
+</html>
